@@ -4,6 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
+/*
+ * Per-quest task lifetime tracking. A TaskControl belongs to exactly one
+ * scheduler generation and never becomes active again after cancellation.
+ */
+
 export type Cleanup = () => void;
 
 export interface CleanupResult {
@@ -108,7 +113,7 @@ export class TaskControlRegistry {
 
     markStarted(questId: string, generation: number): boolean {
         const control = this.controls.get(questId);
-        if (!control || control.generation !== generation || !control.active) return false;
+        if (!control || control.generation !== generation || !control.active || control.started) return false;
         control.started = true;
         return true;
     }

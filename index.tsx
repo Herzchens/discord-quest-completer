@@ -4,10 +4,15 @@
  * SPDX-License-Identifier: MIT
  */
 
+/*
+ * Plugin entry. Registers metadata, lifecycle, Flux enrollment wake-up,
+ * and the /orion slash command (start | stop | status | pause | resume).
+ */
+
 import { ApplicationCommandInputType, ApplicationCommandOptionType, sendBotMessage } from "@api/Commands";
 import definePlugin from "@utils/types";
 
-import { type CompanionEventListener, subscribeCompanionEvents } from "./companionEvents";
+import { type CompanionEventListener,subscribeCompanionEvents } from "./companionEvents";
 import { setWatchForEnrollmentsHook } from "./hooks";
 import {
     canUseMoreQuestOrbs,
@@ -30,7 +35,7 @@ import {
     subscribeSchedulerState as subscribeOrionSchedulerState,
 } from "./orion";
 import { repairSuppressedPresence } from "./patcher";
-import { formatOrbBalance, formatOrbReward, type OrbReward, questOrbReward, totalOrbReward } from "./questRewards";
+import { formatOrbBalance, formatOrbReward, type OrbReward,questOrbReward, totalOrbReward } from "./questRewards";
 import { resolveQuestTarget } from "./questTarget";
 import type { SchedulerSnapshot } from "./schedulerMetadata";
 import { settings } from "./settings";
