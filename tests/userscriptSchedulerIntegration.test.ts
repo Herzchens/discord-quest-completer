@@ -32,6 +32,7 @@ function fixture(quests: Quest[], selected = quests.map(q => q.id), randomDelay 
     const workers: { id: string; finish(): void; }[] = [];
     const requests: string[] = [];
     const errors: string[] = [];
+    const logs: { message: string; level: string; }[] = [];
     const runtime = { running: true, cleanups: new Set<() => void>(), autoEnroll: false, autoClaim: false, playSound: false, randomDelay };
     const finish = () => {
         if (!runtime.running) return;
@@ -48,7 +49,10 @@ function fixture(quests: Quest[], selected = quests.map(q => q.id), randomDelay 
     const env = {
         Logger: {
             init() {}, render() {}, tasks, updateTask, shutdown: finish,
-            log(message: string, level: string) { if (level === "err") errors.push(message); },
+            log(message: string, level: string) {
+                logs.push({ message, level });
+                if (level === "err") errors.push(message);
+            },
             async showQuestPicker() { return { selectedQuests: new Set(selected), autoEnroll: false, autoClaim: false, playSound: false, randomDelay }; },
         },
         loadModules: () => true,
@@ -96,7 +100,7 @@ function fixture(quests: Quest[], selected = quests.map(q => q.id), randomDelay 
         for (let n = 0; n < 4; n++) await advance();
         await promise;
     }
-    return { state, store, tasks, workers, requests, errors, runtime, sleepers, advance, dispose };
+    return { state, store, tasks, workers, requests, errors, logs, runtime, sleepers, advance, dispose };
 }
 test("entire standalone userscript parses, not only the extracted helpers", () => {
     assert.doesNotThrow(() => new Script(src, { filename: "index.js" }));
@@ -153,5 +157,28 @@ test("userscript retains its opt-in batch delay without opening another worker",
         await h.advance(250);
         assert.ok(h.sleepers.some(s => s.ms === 60000));
         assert.deepEqual(h.workers.map(w => w.id), ["first"]);
+    } finally { await h.dispose(); }
+});
+
+test("userscript idle scans do not fill the visible log", async () => {
+    const first = fakeQuest("first");
+    const next = fakeQuest("next", "video", false);
+    const h = fixture([first, next]);
+    const cycleInfo = () => h.logs.filter(log => log.level === "info" && /\[Cycle\] (Starting loop|Processing:|Loop #)/.test(log.message));
+    try {
+        await flush();
+        const before = cycleInfo().length;
+        assert.equal(before, 3);
+        for (let n = 0; n < 3; n++) {
+            await h.advance(2500);
+            await h.advance(4000);
+        }
+        assert.equal(cycleInfo().length, before);
+        assert.equal(h.logs.filter(log => log.level === "debug" && log.message.includes("Waiting before rescan")).length, 3);
+        next.userStatus = { enrolledAt: "2026-01-01" };
+        await h.advance(2500);
+        await h.advance(1500);
+        assert.equal(cycleInfo().length, before + 3);
+        assert.deepEqual(h.workers.map(worker => worker.id), ["first", "next"]);
     } finally { await h.dispose(); }
 });

@@ -51,6 +51,7 @@ export function createOrionHarness(quests: Quest[] = []) {
     const starts: Worker[] = [];
     const requests: string[] = [];
     const errors: unknown[][] = [];
+    const logs: { level: string; message: string; }[] = [];
     const runPromises: Promise<void>[] = [];
     class MockTaskRunner {
         skipped = new Set<string>();
@@ -99,7 +100,12 @@ export function createOrionHarness(quests: Quest[] = []) {
     const noOp = () => {};
     const overrides: Record<string, unknown> = {
         "@api/Settings": { SettingsStore: { addChangeListener: noOp, removeChangeListener: noOp } },
-        "@utils/Logger": { Logger: class { info = noOp; warn = noOp; debug = noOp; error = (...args: unknown[]) => { errors.push(args); }; } },
+        "@utils/Logger": { Logger: class {
+            info = (message: string) => { logs.push({ level: "info", message }); };
+            warn = noOp;
+            debug = (message: string) => { logs.push({ level: "debug", message }); };
+            error = (...args: unknown[]) => { errors.push(args); };
+        } },
         "@webpack": { findStore: (name: string) => name === "QuestStore" ? store : name === "UserStore"
             ? { getCurrentUser: () => state.account ? { id: state.account } : null } : {}, findByProps: () => ({}) },
         "@webpack/common": { FluxDispatcher: {}, RestAPI: {} },
@@ -151,5 +157,5 @@ export function createOrionHarness(quests: Quest[] = []) {
         for (let n = 0; n < 4; n++) await advance();
         await Promise.all(runPromises);
     }
-    return { engine, state, store, settings: settings.store, starts, requests, errors, sleepers, advance, start, dispose };
+    return { engine, state, store, settings: settings.store, starts, requests, errors, logs, sleepers, advance, start, dispose };
 }

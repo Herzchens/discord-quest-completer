@@ -732,14 +732,6 @@ async function mainLoop(
                 return;
             }
 
-            logger.info(`[Cycle] Starting loop #${loopCount}...`);
-            emitCompanionEvent({
-                code: COMPANION_EVENT_CODES.CYCLE_STARTED,
-                category: "cycle",
-                level: "info",
-                message: `Starting Quest scan cycle #${loopCount}.`,
-            });
-
             const suspendedUntil = questAccessSuspendedUntil(runStores.QuestStore);
             if (suspendedUntil) {
                 const when = suspendedUntil.getTime() === 0 ? "for now" : `until ${suspendedUntil.toLocaleString()}`;
@@ -1109,6 +1101,14 @@ async function mainLoop(
 
             const total = queues.video.length + queues.game.length;
             if (total > 0 && isRunActive(runId, runRuntime)) {
+                // Only publish normal cycle events when the scan has new work to submit.
+                logger.info(`[Cycle] Starting loop #${loopCount}...`);
+                emitCompanionEvent({
+                    code: COMPANION_EVENT_CODES.CYCLE_STARTED,
+                    category: "cycle",
+                    level: "info",
+                    message: `Submitting new work in Quest scan cycle #${loopCount}.`,
+                });
                 logger.info(`[Cycle] Processing: ${queues.video.length} videos, ${queues.game.length} games.`);
                 for (const note of summarizeSharedGameQuests(scheduledInfo)) logger.info(`[Cycle] ${note}`);
                 emitCompanionEvent({
@@ -1126,13 +1126,17 @@ async function mainLoop(
             }
 
             if (!isRunActive(runId, runRuntime)) break;
-            logger.info(`[Cycle] Loop #${loopCount} complete. Waiting before rescan...`);
-            emitCompanionEvent({
-                code: COMPANION_EVENT_CODES.CYCLE_COMPLETED,
-                category: "cycle",
-                level: "info",
-                message: `Quest scan cycle #${loopCount} completed.`,
-            });
+            if (total > 0) {
+                logger.info(`[Cycle] Loop #${loopCount} complete. Waiting before rescan...`);
+                emitCompanionEvent({
+                    code: COMPANION_EVENT_CODES.CYCLE_COMPLETED,
+                    category: "cycle",
+                    level: "info",
+                    message: `Quest scan cycle #${loopCount} completed.`,
+                });
+            } else {
+                logger.debug(`[Cycle] Loop #${loopCount} complete. No new work.`);
+            }
             await sleep(rnd(2500, 4500));
             if (!isRunActive(runId, runRuntime)) break;
             loopCount++;

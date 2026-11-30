@@ -2826,8 +2826,6 @@
 
         while (RUNTIME.running) {
             try {
-                Logger.log(`[Cycle] Starting loop #${loopCount}...`, "info");
-
                 // Discord tells the client when the account may not enroll in anything, and
                 // the quest list carries the timestamp. Checked every cycle rather than once
                 // at start, because the block can land mid-run, and running past it means
@@ -3007,6 +3005,7 @@
                 const totalTasks = queues.video.length + queues.game.length;
 
                 if (totalTasks > 0) {
+                    Logger.log(`[Cycle] Starting loop #${loopCount}...`, "info");
                     Logger.log(`[Cycle] Processing: ${queues.video.length} videos, ${queues.game.length} games.`, "info");
                     const sharedGames = new Map();
                     for (const s of scheduledInfo) {
@@ -3040,7 +3039,7 @@
                     Logger.log(`[Cycle] Loop #${loopCount} complete. Random delay: ${Math.round(delayMs / 60000)}m before rescan.`, "info");
                     await sleep(delayMs);
                 } else {
-                    Logger.log(`[Cycle] Loop #${loopCount} complete. Waiting before rescan...`, "info");
+                    Logger.log(`[Cycle] Loop #${loopCount} complete. Waiting before rescan...`, totalTasks > 0 ? "info" : "debug");
                     await sleep(rnd(2500, 4500));
                 }
                 loopCount++;

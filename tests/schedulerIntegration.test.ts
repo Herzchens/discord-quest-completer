@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { COMPANION_EVENT_CODES, subscribeCompanionEvents } from "../companionEvents";
 import { createOrionHarness, fakeQuest, flush } from "./helpers/orionHarness";
 
 test("actual engine fills independent lanes after sequential manual accepts", async () => {
@@ -148,4 +149,35 @@ test("empty active store does not end the run before its last worker settles", a
         await h.advance(2500);
         assert.equal(h.engine.isEngineRunning(), false);
     } finally { await h.dispose(); }
+});
+
+test("idle scans stay quiet while submissions retain cycle events", async () => {
+    const first = fakeQuest("first");
+    const next = fakeQuest("next", "video", false);
+    const h = createOrionHarness([first, next]);
+    const codes = [COMPANION_EVENT_CODES.CYCLE_STARTED, COMPANION_EVENT_CODES.CYCLE_PROCESSING, COMPANION_EVENT_CODES.CYCLE_COMPLETED];
+    const seen: string[] = [];
+    const unsubscribe = subscribeCompanionEvents(event => {
+        if (event.category === "cycle") seen.push(event.code);
+    });
+    const cycleInfo = () => h.logs.filter(log => log.level === "info" && /\[Cycle\] (Starting loop|Processing:|Loop #)/.test(log.message));
+    try {
+        await h.start();
+        assert.deepEqual(seen, codes);
+        const before = cycleInfo().length;
+        assert.equal(before, 3);
+        for (let n = 0; n < 3; n++) {
+            await h.advance(2500);
+            await h.advance(4000);
+        }
+        assert.deepEqual(seen, codes);
+        assert.equal(cycleInfo().length, before);
+        assert.equal(h.logs.filter(log => log.level === "debug" && log.message.includes("No new work.")).length, 3);
+        next.userStatus = { enrolledAt: "2026-01-01" };
+        await h.advance(2500);
+        await h.advance(1500);
+        assert.deepEqual(seen, [...codes, ...codes]);
+        assert.equal(cycleInfo().length, before + 3);
+        assert.deepEqual(h.starts.map(worker => worker.id), ["first", "next"]);
+    } finally { unsubscribe(); await h.dispose(); }
 });
